@@ -25,7 +25,7 @@ const apps = [
     name: "KyrosMindmap",
     description:
       "Create mind maps with AI-powered suggestions. Perfect for lateral thinking, brainstorming, and organizing ideas.",
-    url: "https://kyrosmindmap.replit.app",
+    url: "https://kyrosmindmap.nomadthegrey71.workers.dev",
     icon: <GitBranch className="h-6 w-6 sm:h-7 sm:w-7" />,
     gradient: "bg-gradient-to-br from-emerald-500 to-teal-600",
   },
