@@ -16,13 +16,10 @@ Preferred communication style: Simple, everyday language.
 - **State Management**: TanStack React Query for server state
 - **Styling**: Tailwind CSS with CSS variables for theming
 - **Component Library**: shadcn/ui (Radix UI primitives with custom styling)
-- **Build Tool**: Vite with custom plugins for Replit integration
+- **Build Tool**: Vite
 
 ### Backend Architecture
-- **Runtime**: Node.js with Express
-- **Language**: TypeScript (ES modules)
-- **Build Process**: esbuild for server bundling, Vite for client
-- **Static Serving**: Express serves built client assets in production
+- **None.** There is no server: the hub is a static link page. `worker/index.ts` is a Cloudflare Worker that serves the built client as static assets (see `wrangler.toml` `[assets]`), with single-page-application fallback for the client routes. The old Express server was deleted in the 2026-11-30 Cloudflare conversion, along with the Replit config.
 
 ### Data Layer
 - **None.** The hub is a static link page: Express serves the built client and there are no API routes, no database, no storage, and no login. (The Replit template shipped with a Postgres/Drizzle users table and an in-memory storage stub; both were deleted 2026-11-29 — nothing ever used them.)
@@ -35,11 +32,8 @@ client/           # React frontend application
     pages/        # Route pages
     hooks/        # Custom React hooks
     lib/          # Utilities and query client
-server/           # Express backend
-  index.ts        # Server entry point
-  routes.ts       # API route registration (currently no routes)
-  static.ts       # Static file serving
-  vite.ts         # Vite dev server integration
+worker/           # Cloudflare Worker (serves the built client as static assets)
+  index.ts        # Worker entry point (fetch handler)
 ```
 
 ### Design System
@@ -57,5 +51,4 @@ server/           # Express backend
 There is no database and no third-party service wired in. (An earlier version of this doc listed PostgreSQL, Google Generative AI, OpenAI, Stripe, and Nodemailer — none of those were ever installed and nothing called them; removed 2026-11-29.)
 
 ### Key Runtime Dependencies
-- Express (serves the built client; no sessions, no auth)
 - Form handling (`react-hook-form`, `@hookform/resolvers`)
