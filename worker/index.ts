@@ -85,8 +85,10 @@ function json(data: unknown, status = 200): Response {
 // instead of failing the whole save; anything else wrong comes back as
 // a plain-words reason — it goes back to the popup so the person saving
 // can see exactly which card and field is wrong, instead of a generic
-// "missing a title or a https url" that also fired for a too-long
-// description (the first live bug report, 2026-11-30).
+// "missing a title or a https url" (the first live bug report,
+// 2026-11-30). There is deliberately NO cap on description length:
+// Adam's call 2026-11-30 — if the text is too long it'll show that way
+// on the page and he'll want to change it then.
 function cleanCard(raw: unknown): { card: Card } | { error: string } {
   if (!raw || typeof raw !== "object") return { error: "not a card" };
   const c = raw as Record<string, unknown>;
@@ -102,10 +104,6 @@ function cleanCard(raw: unknown): { card: Card } | { error: string } {
     return { error: "url has to start with https://" };
   if (url.length > 500)
     return { error: `url is too long (${url.length} characters, max 500)` };
-  if (description.length > 300)
-    return {
-      error: `description is too long (${description.length} characters, max 300)`,
-    };
   return {
     card: {
       name,

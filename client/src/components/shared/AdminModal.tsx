@@ -75,12 +75,8 @@ export function AdminModal({ open, onOpenChange, onSaved }: AdminModalProps) {
         setStatus(`Card ${i + 1}: the URL has to start with https://`);
         return;
       }
-      if (c.description.trim().length > 300) {
-        setStatus(
-          `Card ${i + 1}: description is too long (${c.description.trim().length} characters, max 300).`,
-        );
-        return;
-      }
+      // No cap on description length, by Adam's call — a too-long one
+      // shows that way on the page and he'll trim it then.
     }
     setStatus("Saving…");
     fetch("/api/links", {
