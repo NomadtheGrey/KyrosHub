@@ -8,6 +8,7 @@ import {
 import type { LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { AppCard } from "@/components/shared/AppCard";
+import { AdminModal } from "@/components/shared/AdminModal";
 import { ThemeToggle } from "@/components/shared/ThemeToggle";
 import { Footer } from "@/components/shared/Footer";
 
@@ -75,8 +76,9 @@ const DEFAULT_APPS: AppLink[] = [
 
 export default function Hub() {
   const [apps, setApps] = useState<AppLink[]>(DEFAULT_APPS);
+  const [adminOpen, setAdminOpen] = useState(false);
 
-  useEffect(() => {
+  const loadLinks = () => {
     fetch("/api/links")
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
@@ -87,18 +89,32 @@ export default function Hub() {
       .catch(() => {
         // Offline or an old deployment: keep the built-in cards.
       });
-  }, []);
+  };
+
+  useEffect(loadLinks, []);
 
   return (
     <div className="min-h-screen flex flex-col bg-background">
       <header className="sticky top-0 z-50 border-b border-border bg-background/80 backdrop-blur-md">
         <div className="max-w-6xl mx-auto px-4 h-16 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={() => setAdminOpen(true)}
+            className="flex items-center gap-3 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-lg"
+            data-testid="button-admin"
+            title="Admin"
+          >
             <div className="w-9 h-9 rounded-lg bg-gradient-to-br from-primary to-blue-400 flex items-center justify-center shadow-sm">
               <span className="text-primary-foreground font-bold text-lg">K</span>
             </div>
             <h1 className="text-xl font-semibold tracking-tight">KyrosHub</h1>
-          </div>
+          </button>
+
+          <AdminModal
+            open={adminOpen}
+            onOpenChange={setAdminOpen}
+            onSaved={loadLinks}
+          />
 
           <div className="flex items-center gap-1 sm:gap-2">
             <Button

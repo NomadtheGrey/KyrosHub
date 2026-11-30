@@ -15,7 +15,7 @@ not_found_handling = "single-page-application"
 
 # The hub's app cards live here as one JSON document (key "cards"):
 # each card is { name, description, url, icon }. The hub page reads
-# them at load time from /api/links, and the admin page (/admin) saves
+# them at load time from /api/links, and the admin popup saves
 # them here — so editing a link never needs a rebuild.
 [[kv_namespaces]]
 binding = "LINKS"

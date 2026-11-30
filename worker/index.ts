@@ -8,11 +8,10 @@
 //   They live in KV (key "cards") as one JSON document: a list of
 //   { name, description, url, icon }. If KV has nothing yet, the page
 //   gets the cards that shipped in the code below, so the hub works
-//   before anyone has ever saved from the admin page.
-// - POST /api/links + GET /admin — the admin page. /admin is a plain
-//   HTML form (client/public/admin.html) that asks for the secret word
-//   in a popup, then saves the cards. The Worker checks the word
-//   against the ADMIN_SECRET Worker secret before writing KV.
+//   before anyone has ever saved from the admin popup.
+// - POST /api/links — saving from the admin popup. The Worker checks
+//   the secret word against the ADMIN_SECRET Worker secret before
+//   writing KV.
 //
 // No database, no login, no username/password — the secret word is the
 // only lock, by Adam's call.
@@ -35,7 +34,7 @@ interface Card {
 // the other three still point at their old Replit addresses, which
 // 404 since Replit shut those deployments down. KyrosCloud is dropped
 // (Adam, 2026-11-30) and KyrosAI / KyrosRealmweaver move when he gets
-// to them — the admin page is how their cards get repointed.
+// to them — the admin popup is how their cards get repointed.
 const DEFAULT_CARDS: Card[] = [
   {
     name: "KyrosCloud",
@@ -118,8 +117,7 @@ export default {
       return json({ cards: DEFAULT_CARDS });
     }
 
-    if (url.pathname === "/api/links" && request.method === "POST") {
-      if (!env.ADMIN_SECRET) {
+    if (url.pathname === "/api/links" && request.method === "POST") {      if (!env.ADMIN_SECRET) {
         return json({ error: "admin not configured" }, 503);
       }
       let body: unknown;
@@ -141,12 +139,6 @@ export default {
       }
       await env.LINKS.put("cards", JSON.stringify(cards));
       return json({ ok: true, cards });
-    }
-
-    if (url.pathname === "/admin" && request.method === "GET") {
-      const adminUrl = new URL(request.url);
-      adminUrl.pathname = "/admin.html";
-      return env.ASSETS.fetch(new Request(adminUrl, request));
     }
 
     return env.ASSETS.fetch(request);
