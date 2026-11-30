@@ -39,6 +39,7 @@ interface AppLink {
   description: string;
   url: string;
   icon: string;
+  group: string;
 }
 
 // What the page shows if /api/links has nothing saved yet (or the
@@ -50,6 +51,7 @@ const DEFAULT_APPS: AppLink[] = [
       "Unify your cloud storage in one place. Access Dropbox, Google Drive, and more from a single, streamlined interface.",
     url: "https://kyroscloud.replit.app",
     icon: "cloud",
+    group: "General",
   },
   {
     name: "KyrosAI",
@@ -57,6 +59,7 @@ const DEFAULT_APPS: AppLink[] = [
       "AI assistance for everyone. Multiple agents collaborate to deliver smarter, more comprehensive results.",
     url: "https://kyrosai.replit.app",
     icon: "brain",
+    group: "General",
   },
   {
     name: "KyrosMindmap",
@@ -64,6 +67,7 @@ const DEFAULT_APPS: AppLink[] = [
       "Create mind maps with AI-powered suggestions. Perfect for lateral thinking, brainstorming, and organizing ideas.",
     url: "https://kyrosmindmap.nomadthegrey71.workers.dev",
     icon: "git-branch",
+    group: "General",
   },
   {
     name: "KyrosRealmweaver",
@@ -71,11 +75,13 @@ const DEFAULT_APPS: AppLink[] = [
       "Generate ASCII-style maps for terrain, dungeons, and subterranean environments. Bring your worlds to life.",
     url: "https://kyrosrealmweaver.replit.app",
     icon: "map",
+    group: "General",
   },
 ];
 
 export default function Hub() {
   const [apps, setApps] = useState<AppLink[]>(DEFAULT_APPS);
+  const [groups, setGroups] = useState<string[]>(["General"]);
   const [adminOpen, setAdminOpen] = useState(false);
 
   const loadLinks = () => {
@@ -83,7 +89,24 @@ export default function Hub() {
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
         if (data && Array.isArray(data.cards) && data.cards.length > 0) {
-          setApps(data.cards);
+          // Old docs have no groups: every card is "General".
+          const cards: AppLink[] = data.cards.map((c: AppLink) => ({
+            ...c,
+            group:
+              typeof c.group === "string" && c.group.trim()
+                ? c.group.trim()
+                : "General",
+          }));
+          setApps(cards);
+          if (Array.isArray(data.groups) && data.groups.length > 0) {
+            setGroups(
+              data.groups.filter(
+                (g: unknown) => typeof g === "string" && g.trim(),
+              ),
+            );
+          } else {
+            setGroups(["General"]);
+          }
         }
       })
       .catch(() => {
@@ -92,6 +115,27 @@ export default function Hub() {
   };
 
   useEffect(loadLinks, []);
+
+  // Sections in group-list order, "General" last; a group renders a
+  // heading only when it actually has cards.
+  const orderedGroups = [
+    ...groups.filter((g) => g !== "General"),
+    ...(groups.includes("General") ? ["General"] : []),
+  ];
+  const sections = orderedGroups
+    .map((group) => ({
+      group,
+      cards: apps.filter((a) => a.group === group),
+    }))
+    .filter((s) => s.cards.length > 0);
+  // Cards left over from a group no longer in the list land in General.
+  const stray = apps.filter((a) => !orderedGroups.includes(a.group));
+  if (stray.length > 0) {
+    const general = sections.find((s) => s.group === "General");
+    if (general) general.cards.push(...stray);
+    else sections.push({ group: "General", cards: stray });
+  }
+  let colorAt = 0;
 
   return (
     <div className="min-h-screen flex flex-col bg-background">
@@ -152,21 +196,29 @@ export default function Hub() {
               </p>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-6">
-              {apps.map((app, i) => {
-                const Icon = ICONS[app.icon] ?? Link;
-                return (
-                  <AppCard
-                    key={app.name}
-                    name={app.name}
-                    description={app.description}
-                    url={app.url}
-                    icon={<Icon className="h-6 w-6 sm:h-7 sm:w-7" />}
-                    gradient={GRADIENTS[i % GRADIENTS.length]}
-                  />
-                );
-              })}
-            </div>
+            {sections.map((section) => (
+              <div key={section.group} className="mb-10 sm:mb-12 last:mb-0">
+                <h3 className="text-xl sm:text-2xl font-semibold mb-4 sm:mb-6">
+                  {section.group}
+                </h3>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-6">
+                  {section.cards.map((app) => {
+                    const Icon = ICONS[app.icon] ?? Link;
+                    const gradient = GRADIENTS[colorAt++ % GRADIENTS.length];
+                    return (
+                      <AppCard
+                        key={app.name}
+                        name={app.name}
+                        description={app.description}
+                        url={app.url}
+                        icon={<Icon className="h-6 w-6 sm:h-7 sm:w-7" />}
+                        gradient={gradient}
+                      />
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
           </div>
         </section>
       </main>

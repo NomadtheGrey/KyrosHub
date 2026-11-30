@@ -5,13 +5,17 @@
 // the Worker itself:
 //
 // - GET /api/links — the app cards, read at load time by the hub page.
-//   They live in KV (key "cards") as one JSON document: a list of
-//   { name, description, url, icon }. If KV has nothing yet, the page
+//   They live in KV (key "cards") as one JSON document:
+//   { groups: ["Kyros", "Games", "General"], cards: [...] }, where each
+//   card carries a `group` naming one of the groups. An old doc — a
+//   plain card array, or { cards } with no groups — still reads fine:
+//   every card is treated as "General". If KV has nothing yet, the page
 //   gets the cards that shipped in the code below, so the hub works
 //   before anyone has ever saved from the admin popup.
 // - POST /api/links — saving from the admin popup. The Worker checks
 //   the secret word against the ADMIN_SECRET Worker secret before
-//   writing KV.
+//   writing KV. Group names are 1–40 characters; "General" always
+//   exists and is kept last in the list.
 //
 // No database, no login, no username/password — the secret word is the
 // only lock, by Adam's call.
@@ -27,7 +31,10 @@ interface Card {
   description: string;
   url: string;
   icon: string;
+  group: string;
 }
+
+const GENERAL = "General";
 
 // The cards as they shipped: the four apps the hub launched with.
 // The MindMap one already points at its live Cloudflare address;
@@ -42,6 +49,7 @@ const DEFAULT_CARDS: Card[] = [
       "Unify your cloud storage in one place. Access Dropbox, Google Drive, and more from a single, streamlined interface.",
     url: "https://kyroscloud.replit.app",
     icon: "cloud",
+    group: "General",
   },
   {
     name: "KyrosAI",
@@ -49,6 +57,7 @@ const DEFAULT_CARDS: Card[] = [
       "AI assistance for everyone. Multiple agents collaborate to deliver smarter, more comprehensive results.",
     url: "https://kyrosai.replit.app",
     icon: "brain",
+    group: "General",
   },
   {
     name: "KyrosMindmap",
@@ -56,6 +65,7 @@ const DEFAULT_CARDS: Card[] = [
       "Create mind maps with AI-powered suggestions. Perfect for lateral thinking, brainstorming, and organizing ideas.",
     url: "https://kyrosmindmap.nomadthegrey71.workers.dev",
     icon: "git-branch",
+    group: "General",
   },
   {
     name: "KyrosRealmweaver",
@@ -63,6 +73,7 @@ const DEFAULT_CARDS: Card[] = [
       "Generate ASCII-style maps for terrain, dungeons, and subterranean environments. Bring your worlds to life.",
     url: "https://kyrosrealmweaver.replit.app",
     icon: "map",
+    group: "General",
   },
 ];
 
@@ -97,6 +108,10 @@ function cleanCard(raw: unknown): { card: Card } | { error: string } {
   const description =
     typeof c.description === "string" ? c.description.trim() : "";
   const icon = typeof c.icon === "string" ? c.icon.trim() : "";
+  // A card's group is just a label: missing or blank becomes
+  // "General". Whether it names a listed group is checked by the
+  // caller, which coerces anything unknown to "General" too.
+  const group = typeof c.group === "string" ? c.group.trim() : "";
   if (name.length < 1) return { error: "title is empty" };
   if (name.length > 80)
     return { error: `title is too long (${name.length} characters, max 80)` };
@@ -110,8 +125,31 @@ function cleanCard(raw: unknown): { card: Card } | { error: string } {
       description,
       url,
       icon: ALLOWED_ICONS.has(icon) ? icon : "link",
+      group: group || GENERAL,
     },
   };
+}
+
+// Clean a groups list from an admin save. "General" always exists and
+// is kept last; anything else is kept in the order given, duplicates
+// dropped.
+function cleanGroups(raw: unknown): { groups: string[] } | { error: string } {
+  if (!Array.isArray(raw)) return { groups: [GENERAL] };
+  const seen = new Set<string>();
+  const groups: string[] = [];
+  for (let i = 0; i < raw.length; i++) {
+    const name = typeof raw[i] === "string" ? raw[i].trim() : "";
+    if (name.length < 1) return { error: `group ${i + 1}: name is empty` };
+    if (name.length > 40)
+      return {
+        error: `group ${i + 1}: name is too long (${name.length} characters, max 40)`,
+      };
+    if (name === GENERAL || seen.has(name)) continue;
+    seen.add(name);
+    groups.push(name);
+  }
+  groups.push(GENERAL);
+  return { groups };
 }
 
 export default {
@@ -120,14 +158,34 @@ export default {
 
     if (url.pathname === "/api/links" && request.method === "GET") {
       const stored = await env.LINKS.get("cards", "json");
-      if (Array.isArray(stored) && stored.length > 0) {
-        const cards = stored
+      // Old docs are a plain card array, or { cards } with no groups.
+      // Either way every card reads as "General", like before.
+      const rawCards = Array.isArray(stored)
+        ? stored
+        : stored && typeof stored === "object" && Array.isArray(
+            (stored as Record<string, unknown>).cards,
+          )
+          ? ((stored as Record<string, unknown>).cards as unknown[])
+          : null;
+      const rawGroups =
+        stored && typeof stored === "object" && !Array.isArray(stored)
+          ? (stored as Record<string, unknown>).groups
+          : undefined;
+      if (rawCards !== null && rawCards.length > 0) {
+        const cleanedGroups = cleanGroups(rawGroups);
+        const groups =
+          "groups" in cleanedGroups ? cleanedGroups.groups : [GENERAL];
+        const groupSet = new Set(groups);
+        const cards = rawCards
           .map(cleanCard)
           .filter((r): r is { card: Card } => "card" in r)
-          .map((r) => r.card);
-        if (cards.length > 0) return json({ cards });
+          .map((r) => ({
+            ...r.card,
+            group: groupSet.has(r.card.group) ? r.card.group : GENERAL,
+          }));
+        if (cards.length > 0) return json({ groups, cards });
       }
-      return json({ cards: DEFAULT_CARDS });
+      return json({ groups: [GENERAL], cards: DEFAULT_CARDS });
     }
 
     if (url.pathname === "/api/links" && request.method === "POST") {      if (!env.ADMIN_SECRET) {
@@ -146,6 +204,12 @@ export default {
       if (!Array.isArray(b.cards) || b.cards.length < 1 || b.cards.length > 12) {
         return json({ error: "need 1 to 12 cards" }, 400);
       }
+      const cleanedGroups = cleanGroups(b.groups);
+      if ("error" in cleanedGroups) {
+        return json({ error: cleanedGroups.error }, 400);
+      }
+      const groups = cleanedGroups.groups;
+      const groupSet = new Set(groups);
       const cleaned = b.cards.map(cleanCard);
       const bad = cleaned.findIndex((r) => "error" in r);
       if (bad !== -1) {
@@ -156,9 +220,15 @@ export default {
           400,
         );
       }
-      const cards = cleaned.map((r) => (r as { card: Card }).card);
-      await env.LINKS.put("cards", JSON.stringify(cards));
-      return json({ ok: true, cards });
+      const cards = cleaned.map((r) => {
+        const card = (r as { card: Card }).card;
+        return {
+          ...card,
+          group: groupSet.has(card.group) ? card.group : GENERAL,
+        };
+      });
+      await env.LINKS.put("cards", JSON.stringify({ groups, cards }));
+      return json({ ok: true, groups, cards });
     }
 
     return env.ASSETS.fetch(request);
