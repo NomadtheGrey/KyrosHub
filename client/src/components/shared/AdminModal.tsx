@@ -145,6 +145,9 @@ export function AdminModal({ open, onOpenChange, onSaved }: AdminModalProps) {
                     value={card.name}
                     onChange={(e) => updateCard(i, "name", e.target.value)}
                   />
+                  <p className="text-xs text-muted-foreground">
+                    {card.name.length} / 80 characters
+                  </p>
                 </div>
                 <div className="space-y-2">
                   <Label>URL</Label>
@@ -153,6 +156,9 @@ export function AdminModal({ open, onOpenChange, onSaved }: AdminModalProps) {
                     onChange={(e) => updateCard(i, "url", e.target.value)}
                     placeholder="https://…"
                   />
+                  <p className="text-xs text-muted-foreground">
+                    {card.url.length} / 500 characters
+                  </p>
                 </div>
                 <div className="space-y-2">
                   <Label>Description</Label>
