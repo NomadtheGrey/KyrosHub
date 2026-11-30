@@ -82,23 +82,35 @@ function json(data: unknown, status = 200): Response {
 }
 
 // Clean one card from an admin save. Unknown icons fall back to "link"
-// instead of failing the whole save; anything else wrong rejects it.
-function cleanCard(raw: unknown): Card | null {
-  if (!raw || typeof raw !== "object") return null;
+// instead of failing the whole save; anything else wrong comes back as
+// a plain-words reason — it goes back to the popup so the person saving
+// can see exactly which card and field is wrong, instead of a generic
+// "missing a title or a https url" (the first live bug report,
+// 2026-11-30). There is deliberately NO cap on description length:
+// Adam's call 2026-11-30 — if the text is too long it'll show that way
+// on the page and he'll want to change it then.
+function cleanCard(raw: unknown): { card: Card } | { error: string } {
+  if (!raw || typeof raw !== "object") return { error: "not a card" };
   const c = raw as Record<string, unknown>;
   const name = typeof c.name === "string" ? c.name.trim() : "";
   const url = typeof c.url === "string" ? c.url.trim() : "";
   const description =
     typeof c.description === "string" ? c.description.trim() : "";
   const icon = typeof c.icon === "string" ? c.icon.trim() : "";
-  if (name.length < 1 || name.length > 80) return null;
-  if (!url.startsWith("https://") || url.length > 500) return null;
-  if (description.length > 300) return null;
+  if (name.length < 1) return { error: "title is empty" };
+  if (name.length > 80)
+    return { error: `title is too long (${name.length} characters, max 80)` };
+  if (!url.startsWith("https://"))
+    return { error: "url has to start with https://" };
+  if (url.length > 500)
+    return { error: `url is too long (${url.length} characters, max 500)` };
   return {
-    name,
-    description,
-    url,
-    icon: ALLOWED_ICONS.has(icon) ? icon : "link",
+    card: {
+      name,
+      description,
+      url,
+      icon: ALLOWED_ICONS.has(icon) ? icon : "link",
+    },
   };
 }
 
@@ -111,7 +123,8 @@ export default {
       if (Array.isArray(stored) && stored.length > 0) {
         const cards = stored
           .map(cleanCard)
-          .filter((c): c is Card => c !== null);
+          .filter((r): r is { card: Card } => "card" in r)
+          .map((r) => r.card);
         if (cards.length > 0) return json({ cards });
       }
       return json({ cards: DEFAULT_CARDS });
@@ -133,10 +146,17 @@ export default {
       if (!Array.isArray(b.cards) || b.cards.length < 1 || b.cards.length > 12) {
         return json({ error: "need 1 to 12 cards" }, 400);
       }
-      const cards = b.cards.map(cleanCard);
-      if (cards.some((c) => c === null)) {
-        return json({ error: "a card is missing a title or a https url" }, 400);
+      const cleaned = b.cards.map(cleanCard);
+      const bad = cleaned.findIndex((r) => "error" in r);
+      if (bad !== -1) {
+        return json(
+          {
+            error: `card ${bad + 1}: ${(cleaned[bad] as { error: string }).error}`,
+          },
+          400,
+        );
       }
+      const cards = cleaned.map((r) => (r as { card: Card }).card);
       await env.LINKS.put("cards", JSON.stringify(cards));
       return json({ ok: true, cards });
     }

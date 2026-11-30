@@ -58,6 +58,26 @@ export function AdminModal({ open, onOpenChange, onSaved }: AdminModalProps) {
   }
 
   function save() {
+    // Same checks as the Worker, up front, so a bad card is named
+    // here instead of coming back as a bare 400. The Worker still
+    // checks too — this is just the fast, specific version.
+    for (let i = 0; i < cards.length; i++) {
+      const c = cards[i];
+      if (!c.name.trim()) {
+        setStatus(`Card ${i + 1}: add a title.`);
+        return;
+      }
+      if (c.name.trim().length > 80) {
+        setStatus(`Card ${i + 1}: title is too long (max 80 characters).`);
+        return;
+      }
+      if (!c.url.trim().startsWith("https://")) {
+        setStatus(`Card ${i + 1}: the URL has to start with https://`);
+        return;
+      }
+      // No cap on description length, by Adam's call — a too-long one
+      // shows that way on the page and he'll trim it then.
+    }
     setStatus("Saving…");
     fetch("/api/links", {
       method: "POST",
@@ -125,6 +145,9 @@ export function AdminModal({ open, onOpenChange, onSaved }: AdminModalProps) {
                     value={card.name}
                     onChange={(e) => updateCard(i, "name", e.target.value)}
                   />
+                  <p className="text-xs text-muted-foreground">
+                    {card.name.length} / 80 characters
+                  </p>
                 </div>
                 <div className="space-y-2">
                   <Label>URL</Label>
@@ -133,6 +156,9 @@ export function AdminModal({ open, onOpenChange, onSaved }: AdminModalProps) {
                     onChange={(e) => updateCard(i, "url", e.target.value)}
                     placeholder="https://…"
                   />
+                  <p className="text-xs text-muted-foreground">
+                    {card.url.length} / 500 characters
+                  </p>
                 </div>
                 <div className="space-y-2">
                   <Label>Description</Label>
