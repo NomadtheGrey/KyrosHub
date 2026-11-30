@@ -25,9 +25,7 @@ Preferred communication style: Simple, everyday language.
 - **Static Serving**: Express serves built client assets in production
 
 ### Data Layer
-- **ORM**: Drizzle ORM with PostgreSQL dialect
-- **Schema Location**: `shared/schema.ts` - contains user table with id, username, password
-- **Storage Pattern**: Interface-based storage abstraction (`IStorage`) with in-memory implementation (`MemStorage`) - designed for easy swap to database implementation
+- **None.** The hub is a static link page: Express serves the built client and there are no API routes, no database, no storage, and no login. (The Replit template shipped with a Postgres/Drizzle users table and an in-memory storage stub; both were deleted 2026-11-29 — nothing ever used them.)
 
 ### Project Structure
 ```
@@ -39,12 +37,9 @@ client/           # React frontend application
     lib/          # Utilities and query client
 server/           # Express backend
   index.ts        # Server entry point
-  routes.ts       # API route registration
-  storage.ts      # Data storage abstraction
+  routes.ts       # API route registration (currently no routes)
   static.ts       # Static file serving
   vite.ts         # Vite dev server integration
-shared/           # Shared code between client/server
-  schema.ts       # Drizzle database schema
 ```
 
 ### Design System
@@ -56,28 +51,11 @@ shared/           # Shared code between client/server
 
 ### Path Aliases
 - `@/*` → `./client/src/*`
-- `@shared/*` → `./shared/*`
-- `@assets` → `./attached_assets`
 
 ## External Dependencies
 
-### Database
-- **PostgreSQL**: Required for production (configured via `DATABASE_URL` environment variable)
-- **Drizzle Kit**: Used for database migrations (`drizzle-kit push`)
-
-### UI Framework
-- **Radix UI**: Complete set of accessible UI primitives
-- **shadcn/ui**: Pre-configured component library (new-york style)
-
-### External Services (configured but may need API keys)
-- Google Generative AI (`@google/generative-ai`)
-- OpenAI SDK (`openai`)
-- Stripe for payments (`stripe`)
-- Nodemailer for emails (`nodemailer`)
+There is no database and no third-party service wired in. (An earlier version of this doc listed PostgreSQL, Google Generative AI, OpenAI, Stripe, and Nodemailer — none of those were ever installed and nothing called them; removed 2026-11-29.)
 
 ### Key Runtime Dependencies
-- Express with session management (`express-session`, `connect-pg-simple`)
-- Authentication support (`passport`, `passport-local`)
+- Express (serves the built client; no sessions, no auth)
 - Form handling (`react-hook-form`, `@hookform/resolvers`)
-- Date utilities (`date-fns`)
-- Validation (`zod`, `drizzle-zod`)
