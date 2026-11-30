@@ -1,55 +1,120 @@
-import { Cloud, Brain, GitBranch, Map, Code2, Heart } from "lucide-react";
+import { useEffect, useState } from "react";
+import {
+  Book, Bot, Brain, Calendar, Cloud, Code, Code2, Compass, Cpu,
+  Database, Folder, Gamepad2, GitBranch, Globe, Heart, Image, Layers,
+  Lightbulb, Link, Map, MapPin, MessageSquare, Music, Rocket, Settings,
+  Sparkles, Star, Video, Wrench, Zap,
+} from "lucide-react";
+import type { LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { AppCard } from "@/components/shared/AppCard";
+import { AdminModal } from "@/components/shared/AdminModal";
 import { ThemeToggle } from "@/components/shared/ThemeToggle";
 import { Footer } from "@/components/shared/Footer";
 
-const apps = [
+// Icon names the admin page can pick from. The Worker keeps the same
+// list and falls back to "link" for anything it does not know.
+const ICONS: Record<string, LucideIcon> = {
+  book: Book, bot: Bot, brain: Brain, calendar: Calendar, cloud: Cloud,
+  code: Code, "code-2": Code2, compass: Compass, cpu: Cpu,
+  database: Database, folder: Folder, "gamepad-2": Gamepad2,
+  "git-branch": GitBranch, globe: Globe, heart: Heart, image: Image,
+  layers: Layers, lightbulb: Lightbulb, link: Link, map: Map,
+  "map-pin": MapPin, "message-square": MessageSquare, music: Music,
+  rocket: Rocket, settings: Settings, sparkles: Sparkles, star: Star,
+  video: Video, wrench: Wrench, zap: Zap,
+};
+
+// Colors stay in code by position (Adam, 2026-11-30): making color
+// editable would mean color schemes/theming, which we are not doing.
+const GRADIENTS = [
+  "bg-gradient-to-br from-sky-500 to-blue-600",
+  "bg-gradient-to-br from-violet-500 to-purple-600",
+  "bg-gradient-to-br from-emerald-500 to-teal-600",
+  "bg-gradient-to-br from-amber-500 to-orange-600",
+];
+
+interface AppLink {
+  name: string;
+  description: string;
+  url: string;
+  icon: string;
+}
+
+// What the page shows if /api/links has nothing saved yet (or the
+// fetch fails): the four cards the hub launched with.
+const DEFAULT_APPS: AppLink[] = [
   {
     name: "KyrosCloud",
     description:
       "Unify your cloud storage in one place. Access Dropbox, Google Drive, and more from a single, streamlined interface.",
     url: "https://kyroscloud.replit.app",
-    icon: <Cloud className="h-6 w-6 sm:h-7 sm:w-7" />,
-    gradient: "bg-gradient-to-br from-sky-500 to-blue-600",
+    icon: "cloud",
   },
   {
     name: "KyrosAI",
     description:
       "AI assistance for everyone. Multiple agents collaborate to deliver smarter, more comprehensive results.",
     url: "https://kyrosai.replit.app",
-    icon: <Brain className="h-6 w-6 sm:h-7 sm:w-7" />,
-    gradient: "bg-gradient-to-br from-violet-500 to-purple-600",
+    icon: "brain",
   },
   {
     name: "KyrosMindmap",
     description:
       "Create mind maps with AI-powered suggestions. Perfect for lateral thinking, brainstorming, and organizing ideas.",
     url: "https://kyrosmindmap.nomadthegrey71.workers.dev",
-    icon: <GitBranch className="h-6 w-6 sm:h-7 sm:w-7" />,
-    gradient: "bg-gradient-to-br from-emerald-500 to-teal-600",
+    icon: "git-branch",
   },
   {
     name: "KyrosRealmweaver",
     description:
       "Generate ASCII-style maps for terrain, dungeons, and subterranean environments. Bring your worlds to life.",
     url: "https://kyrosrealmweaver.replit.app",
-    icon: <Map className="h-6 w-6 sm:h-7 sm:w-7" />,
-    gradient: "bg-gradient-to-br from-amber-500 to-orange-600",
+    icon: "map",
   },
 ];
 
 export default function Hub() {
+  const [apps, setApps] = useState<AppLink[]>(DEFAULT_APPS);
+  const [adminOpen, setAdminOpen] = useState(false);
+
+  const loadLinks = () => {
+    fetch("/api/links")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (data && Array.isArray(data.cards) && data.cards.length > 0) {
+          setApps(data.cards);
+        }
+      })
+      .catch(() => {
+        // Offline or an old deployment: keep the built-in cards.
+      });
+  };
+
+  useEffect(loadLinks, []);
+
   return (
     <div className="min-h-screen flex flex-col bg-background">
       <header className="sticky top-0 z-50 border-b border-border bg-background/80 backdrop-blur-md">
         <div className="max-w-6xl mx-auto px-4 h-16 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={() => setAdminOpen(true)}
+            className="flex items-center gap-3 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-lg"
+            data-testid="button-admin"
+            title="Admin"
+          >
             <div className="w-9 h-9 rounded-lg bg-gradient-to-br from-primary to-blue-400 flex items-center justify-center shadow-sm">
               <span className="text-primary-foreground font-bold text-lg">K</span>
             </div>
             <h1 className="text-xl font-semibold tracking-tight">KyrosHub</h1>
-          </div>
+          </button>
+
+          <AdminModal
+            open={adminOpen}
+            onOpenChange={setAdminOpen}
+            onSaved={loadLinks}
+          />
 
           <div className="flex items-center gap-1 sm:gap-2">
             <Button
@@ -88,16 +153,19 @@ export default function Hub() {
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-6">
-              {apps.map((app) => (
-                <AppCard
-                  key={app.name}
-                  name={app.name}
-                  description={app.description}
-                  url={app.url}
-                  icon={app.icon}
-                  gradient={app.gradient}
-                />
-              ))}
+              {apps.map((app, i) => {
+                const Icon = ICONS[app.icon] ?? Link;
+                return (
+                  <AppCard
+                    key={app.name}
+                    name={app.name}
+                    description={app.description}
+                    url={app.url}
+                    icon={<Icon className="h-6 w-6 sm:h-7 sm:w-7" />}
+                    gradient={GRADIENTS[i % GRADIENTS.length]}
+                  />
+                );
+              })}
             </div>
           </div>
         </section>
