@@ -21,6 +21,11 @@ Preferred communication style: Simple, everyday language.
 ### Backend Architecture
 - **None.** There is no server: the hub is a static link page. `worker/index.ts` is a Cloudflare Worker that serves the built client as static assets (see `wrangler.toml` `[assets]`), with single-page-application fallback for the client routes. The old Express server was deleted in the 2026-11-30 Cloudflare conversion, along with the Replit config.
 
+### App cards and the admin page
+- The cards on the hub page are **not** baked into the build: the page fetches them at load time from `GET /api/links`. They live in the `kyroshub-links` KV namespace (one JSON document, key `cards`); if KV is empty the Worker returns the built-in defaults.
+- The admin page lives at `/admin` (a plain HTML form, `client/public/admin.html`). Visiting it pops up for the secret word; saving posts to `POST /api/links`, and the Worker checks the word against the `ADMIN_SECRET` Worker secret before writing KV. No username, no password, no login page — the secret word is the only lock, by Adam's call.
+- Card data is title, URL, description, and icon name. Card colors stay in code (CSS gradients by position) — making color editable would mean color schemes/theming, which Adam ruled out 2026-11-30.
+
 ### Data Layer
 - **None.** The hub is a static link page: Express serves the built client and there are no API routes, no database, no storage, and no login. (The Replit template shipped with a Postgres/Drizzle users table and an in-memory storage stub; both were deleted 2026-11-29 — nothing ever used them.)
 

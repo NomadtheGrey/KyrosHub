@@ -1,23 +1,154 @@
 // KyrosHub on Cloudflare Workers.
 //
-// The Express server is gone: the hub is a static link page, so there
-// is nothing for a server to do. The built client is served as static
-// assets (wrangler.toml [assets]); every request falls through to the
-// asset binding, which serves index.html for the SPA routes
-// (not_found_handling = "single-page-application").
+// The hub is a static link page, so the Worker mostly serves the built
+// client as static assets (wrangler.toml [assets]). Two things live in
+// the Worker itself:
 //
-// The four cards on the page link out to the other Kyros apps. Only
-// KyrosMindmap has a live home so far
-// (kyrosmindmap.nomadthegrey71.workers.dev); the other three still
-// point at their old Replit addresses, which 404 since Replit shut
-// those deployments down. Repoint each card when its app moves.
+// - GET /api/links — the app cards, read at load time by the hub page.
+//   They live in KV (key "cards") as one JSON document: a list of
+//   { name, description, url, icon }. If KV has nothing yet, the page
+//   gets the cards that shipped in the code below, so the hub works
+//   before anyone has ever saved from the admin page.
+// - POST /api/links + GET /admin — the admin page. /admin is a plain
+//   HTML form (client/public/admin.html) that asks for the secret word
+//   in a popup, then saves the cards. The Worker checks the word
+//   against the ADMIN_SECRET Worker secret before writing KV.
+//
+// No database, no login, no username/password — the secret word is the
+// only lock, by Adam's call.
 
 interface Env {
   ASSETS: Fetcher;
+  LINKS: KVNamespace;
+  ADMIN_SECRET?: string;
+}
+
+interface Card {
+  name: string;
+  description: string;
+  url: string;
+  icon: string;
+}
+
+// The cards as they shipped: the four apps the hub launched with.
+// The MindMap one already points at its live Cloudflare address;
+// the other three still point at their old Replit addresses, which
+// 404 since Replit shut those deployments down. KyrosCloud is dropped
+// (Adam, 2026-11-30) and KyrosAI / KyrosRealmweaver move when he gets
+// to them — the admin page is how their cards get repointed.
+const DEFAULT_CARDS: Card[] = [
+  {
+    name: "KyrosCloud",
+    description:
+      "Unify your cloud storage in one place. Access Dropbox, Google Drive, and more from a single, streamlined interface.",
+    url: "https://kyroscloud.replit.app",
+    icon: "cloud",
+  },
+  {
+    name: "KyrosAI",
+    description:
+      "AI assistance for everyone. Multiple agents collaborate to deliver smarter, more comprehensive results.",
+    url: "https://kyrosai.replit.app",
+    icon: "brain",
+  },
+  {
+    name: "KyrosMindmap",
+    description:
+      "Create mind maps with AI-powered suggestions. Perfect for lateral thinking, brainstorming, and organizing ideas.",
+    url: "https://kyrosmindmap.nomadthegrey71.workers.dev",
+    icon: "git-branch",
+  },
+  {
+    name: "KyrosRealmweaver",
+    description:
+      "Generate ASCII-style maps for terrain, dungeons, and subterranean environments. Bring your worlds to life.",
+    url: "https://kyrosrealmweaver.replit.app",
+    icon: "map",
+  },
+];
+
+const ALLOWED_ICONS = new Set([
+  "book", "bot", "brain", "calendar", "cloud", "code", "code-2",
+  "compass", "cpu", "database", "folder", "gamepad-2", "git-branch",
+  "globe", "heart", "image", "layers", "lightbulb", "link", "map",
+  "map-pin", "message-square", "music", "rocket", "settings",
+  "sparkles", "star", "video", "wrench", "zap",
+]);
+
+function json(data: unknown, status = 200): Response {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
+// Clean one card from an admin save. Unknown icons fall back to "link"
+// instead of failing the whole save; anything else wrong rejects it.
+function cleanCard(raw: unknown): Card | null {
+  if (!raw || typeof raw !== "object") return null;
+  const c = raw as Record<string, unknown>;
+  const name = typeof c.name === "string" ? c.name.trim() : "";
+  const url = typeof c.url === "string" ? c.url.trim() : "";
+  const description =
+    typeof c.description === "string" ? c.description.trim() : "";
+  const icon = typeof c.icon === "string" ? c.icon.trim() : "";
+  if (name.length < 1 || name.length > 80) return null;
+  if (!url.startsWith("https://") || url.length > 500) return null;
+  if (description.length > 300) return null;
+  return {
+    name,
+    description,
+    url,
+    icon: ALLOWED_ICONS.has(icon) ? icon : "link",
+  };
 }
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
+    const url = new URL(request.url);
+
+    if (url.pathname === "/api/links" && request.method === "GET") {
+      const stored = await env.LINKS.get("cards", "json");
+      if (Array.isArray(stored) && stored.length > 0) {
+        const cards = stored
+          .map(cleanCard)
+          .filter((c): c is Card => c !== null);
+        if (cards.length > 0) return json({ cards });
+      }
+      return json({ cards: DEFAULT_CARDS });
+    }
+
+    if (url.pathname === "/api/links" && request.method === "POST") {
+      if (!env.ADMIN_SECRET) {
+        return json({ error: "admin not configured" }, 503);
+      }
+      let body: unknown;
+      try {
+        body = await request.json();
+      } catch {
+        return json({ error: "bad json" }, 400);
+      }
+      const b = body as Record<string, unknown>;
+      if (b.secret !== env.ADMIN_SECRET) {
+        return json({ error: "wrong secret word" }, 401);
+      }
+      if (!Array.isArray(b.cards) || b.cards.length < 1 || b.cards.length > 12) {
+        return json({ error: "need 1 to 12 cards" }, 400);
+      }
+      const cards = b.cards.map(cleanCard);
+      if (cards.some((c) => c === null)) {
+        return json({ error: "a card is missing a title or a https url" }, 400);
+      }
+      await env.LINKS.put("cards", JSON.stringify(cards));
+      return json({ ok: true, cards });
+    }
+
+    if (url.pathname === "/admin" && request.method === "GET") {
+      const adminUrl = new URL(request.url);
+      adminUrl.pathname = "/admin.html";
+      return env.ASSETS.fetch(new Request(adminUrl, request));
+    }
+
     return env.ASSETS.fetch(request);
   },
 };

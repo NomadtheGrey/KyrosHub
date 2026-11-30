@@ -12,3 +12,11 @@ compatibility_date = "2026-11-30"
 directory = "./dist/public"
 binding = "ASSETS"
 not_found_handling = "single-page-application"
+
+# The hub's app cards live here as one JSON document (key "cards"):
+# each card is { name, description, url, icon }. The hub page reads
+# them at load time from /api/links, and the admin page (/admin) saves
+# them here — so editing a link never needs a rebuild.
+[[kv_namespaces]]
+binding = "LINKS"
+id = "349ec7e4df0f40dfa1220ae3ae7b8b19"

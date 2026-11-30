@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KyrosHub — Admin</title>
+<style>
+  body { font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; margin: 0; padding: 24px 16px 64px; }
+  main { max-width: 640px; margin: 0 auto; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  p.sub { color: #94a3b8; margin: 0 0 24px; font-size: 14px; }
+  .card { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 16px; margin-bottom: 16px; }
+  .card h2 { font-size: 14px; color: #94a3b8; margin: 0 0 12px; text-transform: uppercase; letter-spacing: .05em; }
+  label { display: block; font-size: 13px; color: #cbd5e1; margin: 10px 0 4px; }
+  input, textarea, select { width: 100%; box-sizing: border-box; background: #0f172a; color: #e2e8f0; border: 1px solid #475569; border-radius: 6px; padding: 8px 10px; font: inherit; font-size: 14px; }
+  textarea { min-height: 56px; resize: vertical; }
+  button { font: inherit; font-size: 14px; padding: 9px 16px; border-radius: 8px; border: 1px solid #475569; background: #334155; color: #e2e8f0; cursor: pointer; }
+  button.primary { background: #2563eb; border-color: #2563eb; color: #fff; }
+  button.danger { background: transparent; color: #f87171; border-color: #7f1d1d; }
+  .row { display: flex; gap: 10px; margin-top: 20px; flex-wrap: wrap; }
+  #status { margin-top: 16px; font-size: 14px; min-height: 20px; }
+  #status.ok { color: #4ade80; }
+  #status.err { color: #f87171; }
+  .remove { margin-top: 12px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>KyrosHub — Admin</h1>
+  <p class="sub">Edit the cards on the hub page. Saving updates the live site right away — no rebuild.</p>
+  <div id="forms"></div>
+  <div class="row">
+    <button id="add" type="button">Add a card</button>
+    <button id="save" class="primary" type="button">Save</button>
+  </div>
+  <div id="status"></div>
+</main>
+<script>
+  var ICONS = ["book","bot","brain","calendar","cloud","code","code-2","compass","cpu","database","folder","gamepad-2","git-branch","globe","heart","image","layers","lightbulb","link","map","map-pin","message-square","music","rocket","settings","sparkles","star","video","wrench","zap"];
+  var secret = null;
+  var formsEl = document.getElementById("forms");
+  var statusEl = document.getElementById("status");
+
+  function setStatus(msg, ok) {
+    statusEl.textContent = msg;
+    statusEl.className = ok ? "ok" : "err";
+  }
+
+  function cardForm(card, i) {
+    var div = document.createElement("div");
+    div.className = "card";
+    div.innerHTML =
+      "<h2>Card " + (i + 1) + "</h2>" +
+      '<label>Title</label><input data-f="name" value="">' +
+      '<label>URL</label><input data-f="url" value="" placeholder="https://…">' +
+      '<label>Description</label><textarea data-f="description"></textarea>' +
+      '<label>Icon</label><select data-f="icon"></select>' +
+      '<button class="danger remove" type="button">Remove this card</button>';
+    div.querySelector('[data-f="name"]').value = card.name || "";
+    div.querySelector('[data-f="url"]').value = card.url || "";
+    div.querySelector('[data-f="description"]').value = card.description || "";
+    var sel = div.querySelector('[data-f="icon"]');
+    ICONS.forEach(function (name) {
+      var opt = document.createElement("option");
+      opt.value = name;
+      opt.textContent = name;
+      if (name === (card.icon || "link")) opt.selected = true;
+      sel.appendChild(opt);
+    });
+    div.querySelector(".remove").addEventListener("click", function () {
+      if (formsEl.children.length <= 1) { setStatus("The hub needs at least one card.", false); return; }
+      div.remove();
+    });
+    return div;
+  }
+
+  function readCards() {
+    var cards = [];
+    Array.prototype.forEach.call(formsEl.children, function (div) {
+      cards.push({
+        name: div.querySelector('[data-f="name"]').value.trim(),
+        url: div.querySelector('[data-f="url"]').value.trim(),
+        description: div.querySelector('[data-f="description"]').value.trim(),
+        icon: div.querySelector('[data-f="icon"]').value
+      });
+    });
+    return cards;
+  }
+
+  function render(cards) {
+    formsEl.innerHTML = "";
+    cards.forEach(function (card, i) { formsEl.appendChild(cardForm(card, i)); });
+  }
+
+  document.getElementById("add").addEventListener("click", function () {
+    if (formsEl.children.length >= 12) { setStatus("Twelve cards max.", false); return; }
+    formsEl.appendChild(cardForm({ name: "", url: "https://", description: "", icon: "link" }, formsEl.children.length));
+  });
+
+  document.getElementById("save").addEventListener("click", function () {
+    var cards = readCards();
+    setStatus("Saving…", true);
+    fetch("/api/links", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ secret: secret, cards: cards })
+    }).then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+    .then(function (res) {
+      if (res.ok) setStatus("Saved. The hub page shows the new cards now.", true);
+      else setStatus("Could not save: " + (res.j.error || "unknown error"), false);
+    }).catch(function () { setStatus("Could not reach the server.", false); });
+  });
+
+  secret = window.prompt("Secret word:");
+  if (!secret) {
+    formsEl.innerHTML = "<p>You need the secret word to edit the hub.</p>";
+    document.getElementById("add").disabled = true;
+    document.getElementById("save").disabled = true;
+  } else {
+    fetch("/api/links").then(function (r) { return r.json(); })
+    .then(function (data) { render(data.cards || []); })
+    .catch(function () { setStatus("Could not load the current cards.", false); });
+  }
+</script>
+</body>
+</html>
