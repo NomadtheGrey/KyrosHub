@@ -58,6 +58,30 @@ export function AdminModal({ open, onOpenChange, onSaved }: AdminModalProps) {
   }
 
   function save() {
+    // Same checks as the Worker, up front, so a bad card is named
+    // here instead of coming back as a bare 400. The Worker still
+    // checks too — this is just the fast, specific version.
+    for (let i = 0; i < cards.length; i++) {
+      const c = cards[i];
+      if (!c.name.trim()) {
+        setStatus(`Card ${i + 1}: add a title.`);
+        return;
+      }
+      if (c.name.trim().length > 80) {
+        setStatus(`Card ${i + 1}: title is too long (max 80 characters).`);
+        return;
+      }
+      if (!c.url.trim().startsWith("https://")) {
+        setStatus(`Card ${i + 1}: the URL has to start with https://`);
+        return;
+      }
+      if (c.description.trim().length > 300) {
+        setStatus(
+          `Card ${i + 1}: description is too long (${c.description.trim().length} characters, max 300).`,
+        );
+        return;
+      }
+    }
     setStatus("Saving…");
     fetch("/api/links", {
       method: "POST",
